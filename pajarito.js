@@ -3,12 +3,15 @@
 // weather page loads at https://www.pajarito.ski/weather-conditions-webcams/
 //
 // The feed does not send CORS headers, so browsers block a direct fetch
-// from a GitHub Pages site. We therefore try a chain of sources in order:
+// from a GitHub Pages site. We therefore race two CORS relays in parallel
+// and keep a direct fetch as a last resort:
 //   1. r.jina.ai reader (returns the JSON wrapped in markdown text)
 //   2. allorigins.win CORS proxy
 //   3. Direct fetch (works if the resort ever enables CORS)
-// The last successful payload is cached in localStorage so the page can
-// still show something useful (and its age) when every source fails.
+// The last successful payload is cached in localStorage and painted
+// immediately on load (stale-while-revalidate) while fresh data is
+// fetched in the background, so the page never shows an empty spinner
+// when a previous report exists.
 
 const WEATHER_URL = 'https://www.pajarito.ski/wp-content/uploads/sites/8/m-json/weather.json';
 // Lifts & trails open counts live in the resort page HTML itself (donut
@@ -46,42 +49,55 @@ function extractJsonFromMarkdown(text) {
 }
 
 async function fetchWeather() {
-    // Order matters: the resort server sends no CORS headers, so a direct
-    // browser fetch always fails — it is kept last in case that ever changes.
-    // jina reader is the reliable relay; allorigins is a raw-JSON backup.
-    const attempts = [
-        {
-            label: 'jina reader',
-            run: async () => {
-                const text = await fetchWithTimeout(JINA_PREFIX + WEATHER_URL, 30000);
-                return JSON.parse(extractJsonFromMarkdown(text));
-            }
-        },
-        {
-            label: 'allorigins proxy',
-            run: async () => {
-                const proxied = ALLORIGINS_PREFIX + encodeURIComponent(WEATHER_URL);
-                return JSON.parse(await fetchWithTimeout(proxied));
-            }
-        },
-        {
-            label: 'direct',
-            run: async () => JSON.parse(await fetchWithTimeout(WEATHER_URL))
-        }
-    ];
-
+    // The resort server sends no CORS headers, so a direct browser fetch
+    // always fails — it is kept last in case that ever changes. jina
+    // reader and allorigins race in parallel, so a slow relay never holds
+    // up the page when a faster one is available.
     const errors = [];
-    for (const attempt of attempts) {
-        try {
-            const data = await attempt.run();
-            if (!data || typeof data.current_temperature !== 'number') {
-                throw new Error('Unexpected data shape');
-            }
-            return { data, source: attempt.label };
-        } catch (err) {
-            errors.push(attempt.label + ': ' + err.message);
-            console.warn('Pajarito weather fetch failed via ' + attempt.label, err);
+
+    const validate = (result) => {
+        if (!result.data || typeof result.data.current_temperature !== 'number') {
+            throw new Error('Unexpected data shape');
         }
+        return result;
+    };
+
+    const jinaAttempt = (async () => {
+        const text = await fetchWithTimeout(JINA_PREFIX + WEATHER_URL, 15000);
+        return validate({
+            data: JSON.parse(extractJsonFromMarkdown(text)),
+            source: 'jina reader'
+        });
+    })();
+    const alloriginsAttempt = (async () => {
+        const proxied = ALLORIGINS_PREFIX + encodeURIComponent(WEATHER_URL);
+        return validate({
+            data: JSON.parse(await fetchWithTimeout(proxied)),
+            source: 'allorigins proxy'
+        });
+    })();
+
+    jinaAttempt.catch(err => {
+        errors.push('jina reader: ' + err.message);
+        console.warn('Pajarito weather fetch failed via jina reader', err);
+    });
+    alloriginsAttempt.catch(err => {
+        errors.push('allorigins proxy: ' + err.message);
+        console.warn('Pajarito weather fetch failed via allorigins proxy', err);
+    });
+
+    const winner = await Promise.any([jinaAttempt, alloriginsAttempt]).catch(() => null);
+    if (winner) return winner;
+
+    try {
+        const data = JSON.parse(await fetchWithTimeout(WEATHER_URL));
+        if (!data || typeof data.current_temperature !== 'number') {
+            throw new Error('Unexpected data shape');
+        }
+        return { data, source: 'direct' };
+    } catch (err) {
+        errors.push('direct: ' + err.message);
+        console.warn('Pajarito weather fetch failed via direct', err);
     }
     throw new Error(errors.join(' | '));
 }
@@ -344,24 +360,29 @@ function renderAll(data, lifts) {
     renderAttribution(data);
 }
 
-function renderCached(cached) {
+function renderCached(cached, refreshing) {
     renderAll(cached.data, cached.lifts);
     showStatusBanner(
-        'Showing cached data from ' + formatAge(cached.fetchedAt) +
-        ' — all live sources are currently unreachable.',
-        'warning'
+        refreshing
+            ? 'Showing the last saved report from ' + formatAge(cached.fetchedAt) + ' — refreshing…'
+            : 'Showing cached data from ' + formatAge(cached.fetchedAt) +
+              ' — all live sources are currently unreachable.',
+        refreshing ? 'info' : 'warning'
     );
 }
 
 async function loadWeather() {
-    // Fetch weather JSON and the resort page (for lifts/trails counts)
-    // in parallel; the lifts fetch is best-effort and may return null.
+    // Revalidate behind whatever is already on screen: on a cold start the
+    // cached report was painted by the DOMContentLoaded handler, so the
+    // user never stares at a spinner when we have something to show.
+    const cached = loadCache();
     const liftsPromise = fetchLiftsTrails();
     try {
         const { data, source } = await fetchWeather();
-        const lifts = await liftsPromise;
-        renderAll(data, lifts);
-        saveCache(data, source, lifts);
+        // Paint the weather immediately; lift counts are best-effort and
+        // land when their parse finishes (we reuse the cached counts in
+        // the meantime so the section never disappears).
+        renderAll(data, cached ? cached.lifts : null);
         if (source === 'direct') {
             hideStatusBanner();
         } else {
@@ -371,11 +392,20 @@ async function loadWeather() {
                 'info'
             );
         }
+        saveCache(data, source, cached ? cached.lifts : null);
+        try {
+            const lifts = await liftsPromise;
+            if (lifts) {
+                renderLiftsTrails(lifts, data);
+                saveCache(data, source, lifts);
+            }
+        } catch (err) {
+            console.warn('Pajarito lifts/trails parse failed:', err.message);
+        }
     } catch (err) {
         console.error('Pajarito weather load failed:', err.message);
-        const cached = loadCache();
         if (cached) {
-            renderCached(cached);
+            renderCached(cached, false);
         } else {
             showStatusBanner(
                 'Could not load Pajarito weather data: ' + err.message +
@@ -387,6 +417,10 @@ async function loadWeather() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    // Stale-while-revalidate: paint the cached report instantly (if any),
+    // then refresh from the live sources in the background.
+    const cached = loadCache();
+    if (cached) renderCached(cached, true);
     loadWeather();
     setInterval(loadWeather, REFRESH_INTERVAL_MS);
 });

@@ -411,3 +411,82 @@ footer {
         grid-template-columns: 1fr;
     }
 }
+
+/* ============================================================
+   Pajarito brand palette (scraped from the pajarito.ski theme)
+   orange #E46E00 · black #231F20 · sky-blue #00ADE6 ·
+   dark-blue #0042A5 · lime #7CB82F · mint #DEEDCB ·
+   slate #98A5AE · chalk #F6F6F6
+   Scoped to body.pajarito-page so index.html keeps its look.
+   ============================================================ */
+
+body.pajarito-page header,
+body.pajarito-page footer {
+    background-color: #231F20;
+}
+
+body.pajarito-page .nav-links a:hover,
+body.pajarito-page .nav-links a.active {
+    color: #E46E00;
+}
+
+body.pajarito-page .resort-hero {
+    background: linear-gradient(135deg, #0042A5 0%, #00ADE6 100%);
+}
+
+body.pajarito-page .weather-section {
+    background-color: #F6F6F6;
+}
+
+body.pajarito-page .weather-section h2 {
+    color: #231F20;
+}
+
+body.pajarito-page .section-meta,
+body.pajarito-page .snowfall-label,
+body.pajarito-page .hourly-time,
+body.pajarito-page .hourly-details,
+body.pajarito-page .source-note p {
+    color: #5c6a73;
+}
+
+body.pajarito-page .snowfall-card,
+body.pajarito-page .hourly-card {
+    border-color: #E5ECEF;
+}
+
+body.pajarito-page .snowfall-card-primary {
+    border-color: #E46E00;
+    box-shadow: 0 0 0 1px #E46E00;
+}
+
+body.pajarito-page .snowfall-value,
+body.pajarito-page .hourly-temp,
+body.pajarito-page .forecast-day {
+    color: #231F20;
+}
+
+body.pajarito-page .forecast-table {
+    border: 1px solid #E5ECEF;
+}
+
+body.pajarito-page .forecast-table th,
+body.pajarito-page .forecast-table td {
+    border-bottom-color: #E5ECEF;
+}
+
+body.pajarito-page .forecast-table th {
+    background-color: #231F20;
+}
+
+body.pajarito-page .attribution a,
+body.pajarito-page .source-note a {
+    color: #E46E00;
+}
+
+body.pajarito-page .status-warning {
+    background-color: #E46E00;
+    background-color: color-mix(in srgb, #E46E00 12%, white);
+    border-color: color-mix(in srgb, #E46E00 35%, white);
+    color: #7a3c00;
+}

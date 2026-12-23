@@ -1,0 +1,6 @@
+# macOS
+.DS_Store
+
+# Scraped/temp pages from research
+https___www.pajarito.ski_weather-conditions-webcams_.html
+.tmp_*

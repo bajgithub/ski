@@ -11,7 +11,11 @@
 // still show something useful (and its age) when every source fails.
 
 const WEATHER_URL = 'https://www.pajarito.ski/wp-content/uploads/sites/8/m-json/weather.json';
+// Lifts & trails open counts live in the resort page HTML itself (donut
+// charts), not in weather.json — so we also fetch that page and parse it.
+const RESORT_PAGE_URL = 'https://www.pajarito.ski/weather-conditions-webcams/';
 const JINA_PREFIX = 'https://r.jina.ai/';
+const ALLORIGINS_PREFIX = 'https://api.allorigins.win/raw?url=';
 const CACHE_KEY = 'pajaritoWeatherCache';
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // resort's own cache interval
 
@@ -56,7 +60,7 @@ async function fetchWeather() {
         {
             label: 'allorigins proxy',
             run: async () => {
-                const proxied = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(WEATHER_URL);
+                const proxied = ALLORIGINS_PREFIX + encodeURIComponent(WEATHER_URL);
                 return JSON.parse(await fetchWithTimeout(proxied));
             }
         },
@@ -82,12 +86,13 @@ async function fetchWeather() {
     throw new Error(errors.join(' | '));
 }
 
-function saveCache(data, source) {
+function saveCache(data, source, lifts) {
     try {
         localStorage.setItem(CACHE_KEY, JSON.stringify({
             fetchedAt: Date.now(),
             source,
-            data
+            data,
+            lifts: lifts || null
         }));
     } catch (e) {
         // localStorage may be unavailable (private mode); ignore.
@@ -253,16 +258,94 @@ function renderAttribution(data) {
     section.hidden = false;
 }
 
-function renderAll(data) {
+// The resort page renders open counts inside SVG donut charts, e.g.
+//   <tspan class="donut-percent ...">4</tspan> ... <tspan class="donut-data">of 53</tspan>
+//   ... <div class="...">Trails Open</div>
+// (trails donut first, then lifts donut). We locate each label and grab
+// the donut values immediately preceding it.
+function extractDonutCounts(html, label) {
+    const idx = html.indexOf('>' + label + '<');
+    if (idx === -1) return null;
+    const segment = html.slice(Math.max(0, idx - 3000), idx);
+    // Use the LAST donut before the label: the lifts donut window can
+    // also contain the trails donut, and match() would return the first.
+    const openMatches = [...segment.matchAll(/donut-percent[^>]*>\s*([\d.]+)\s*</g)];
+    const totalMatches = [...segment.matchAll(/donut-data[^>]*>\s*of\s*([\d,]+)\s*</g)];
+    const open = openMatches[openMatches.length - 1];
+    const total = totalMatches[totalMatches.length - 1];
+    if (!open || !total) return null;
+    return {
+        open: parseInt(open[1], 10),
+        total: parseInt(total[1].replace(/,/g, ''), 10)
+    };
+}
+
+function parseLiftsTrails(html) {
+    const trails = extractDonutCounts(html, 'Trails Open');
+    const lifts = extractDonutCounts(html, 'Lifts Open');
+    if (!trails && !lifts) return null;
+    return { trails, lifts };
+}
+
+// Fetch the resort page HTML and parse the donut counts. The jina reader
+// strips the numbers out of the SVGs, so only proxies that return raw HTML
+// are useful here. Never throws — returns null when every source fails.
+async function fetchLiftsTrails() {
+    const attempts = [
+        {
+            label: 'allorigins proxy',
+            run: async () => fetchWithTimeout(
+                ALLORIGINS_PREFIX + encodeURIComponent(RESORT_PAGE_URL), 30000)
+        },
+        {
+            label: 'direct',
+            run: async () => fetchWithTimeout(RESORT_PAGE_URL)
+        }
+    ];
+    for (const attempt of attempts) {
+        try {
+            const html = await attempt.run();
+            const counts = parseLiftsTrails(html);
+            if (counts) return counts;
+            throw new Error('No donut counts found in page');
+        } catch (err) {
+            console.warn('Pajarito lifts/trails fetch failed via ' + attempt.label, err);
+        }
+    }
+    return null;
+}
+
+function renderLiftsTrails(lifts, data) {
+    const section = document.getElementById('lifts-section');
+    if (!lifts || (!lifts.trails && !lifts.lifts)) {
+        section.hidden = true;
+        return;
+    }
+    const card = (label, counts) => counts
+        ? `<div class="snowfall-card snowfall-card-primary">
+                <span class="snowfall-value">${counts.open} / ${counts.total}</span>
+                <span class="snowfall-label">${label}</span>
+            </div>`
+        : '';
+    document.getElementById('lifts-grid').innerHTML =
+        card('Trails Open', lifts.trails) + card('Lifts Open', lifts.lifts);
+    const updated = data && data.lifts_trails_page_updated;
+    document.getElementById('lifts-updated').textContent =
+        updated ? 'Lifts & trails updated: ' + updated : '';
+    section.hidden = false;
+}
+
+function renderAll(data, lifts) {
     renderHero(data);
     renderSnowfall(data);
+    renderLiftsTrails(lifts, data);
     renderHourly(data);
     renderForecast(data);
     renderAttribution(data);
 }
 
 function renderCached(cached) {
-    renderAll(cached.data);
+    renderAll(cached.data, cached.lifts);
     showStatusBanner(
         'Showing cached data from ' + formatAge(cached.fetchedAt) +
         ' — all live sources are currently unreachable.',
@@ -271,10 +354,14 @@ function renderCached(cached) {
 }
 
 async function loadWeather() {
+    // Fetch weather JSON and the resort page (for lifts/trails counts)
+    // in parallel; the lifts fetch is best-effort and may return null.
+    const liftsPromise = fetchLiftsTrails();
     try {
         const { data, source } = await fetchWeather();
-        renderAll(data);
-        saveCache(data, source);
+        const lifts = await liftsPromise;
+        renderAll(data, lifts);
+        saveCache(data, source, lifts);
         if (source === 'direct') {
             hideStatusBanner();
         } else {

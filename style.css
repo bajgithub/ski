@@ -108,3 +108,306 @@ footer {
         font-size: 2rem;
     }
 }
+
+/* ============================================================
+   Pajarito resort page (pajarito.html)
+   ============================================================ */
+
+.nav-links a.active {
+    color: #0366d6;
+}
+
+/* Status banner */
+.status-banner {
+    padding: 0.75rem 1.25rem;
+    border-radius: 8px;
+    margin-bottom: 1.5rem;
+    font-size: 0.95rem;
+}
+
+.status-info {
+    background-color: #dceefb;
+    color: #0b4a7a;
+    border: 1px solid #b6d9f2;
+}
+
+.status-warning {
+    background-color: #fff5d6;
+    color: #7a5c00;
+    border: 1px solid #f0dfa0;
+}
+
+.status-error {
+    background-color: #fdecea;
+    color: #8a1f11;
+    border: 1px solid #f5c2bc;
+}
+
+/* Hero / current conditions */
+.resort-hero {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 8px;
+    padding: 2.5rem 2rem;
+    margin-bottom: 2rem;
+}
+
+.hero-loading {
+    text-align: center;
+}
+
+.hero-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.hero-title h1 {
+    font-size: 2.25rem;
+    margin-bottom: 0.25rem;
+}
+
+.hero-location {
+    opacity: 0.85;
+}
+
+.hero-current {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.hero-icon {
+    width: 72px;
+    height: 72px;
+}
+
+.hero-temp {
+    display: flex;
+    flex-direction: column;
+}
+
+.temp-value {
+    font-size: 2.75rem;
+    font-weight: bold;
+    line-height: 1.1;
+}
+
+.temp-conditions {
+    font-size: 1.1rem;
+    opacity: 0.9;
+}
+
+.hero-details {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+    padding-top: 1.5rem;
+}
+
+.hero-detail {
+    display: flex;
+    flex-direction: column;
+}
+
+.detail-label {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.8;
+}
+
+.detail-value {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+/* Weather sections */
+.weather-section {
+    padding: 2rem;
+    margin-bottom: 2rem;
+    background-color: #f6f8fa;
+    border-radius: 8px;
+}
+
+.weather-section h2 {
+    margin-bottom: 1rem;
+    color: #24292e;
+}
+
+.section-meta {
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+    color: #57606a;
+}
+
+/* Snowfall stat cards */
+.snowfall-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+}
+
+.snowfall-card {
+    background-color: white;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 1.25rem 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.snowfall-card-primary {
+    border-color: #0366d6;
+    box-shadow: 0 0 0 1px #0366d6;
+}
+
+.snowfall-value {
+    font-size: 1.75rem;
+    font-weight: bold;
+    color: #24292e;
+}
+
+.snowfall-label {
+    font-size: 0.85rem;
+    color: #57606a;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+/* Hourly strip */
+.hourly-strip {
+    display: flex;
+    gap: 0.75rem;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+}
+
+.hourly-card {
+    background-color: white;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 110px;
+    flex-shrink: 0;
+}
+
+.hourly-time {
+    font-size: 0.85rem;
+    color: #57606a;
+}
+
+.hourly-temp {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: #24292e;
+}
+
+.hourly-details {
+    font-size: 0.8rem;
+    color: #57606a;
+    text-align: center;
+}
+
+/* Forecast table */
+.forecast-table-wrap {
+    overflow-x: auto;
+}
+
+.forecast-table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: white;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.forecast-table th,
+.forecast-table td {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid #d0d7de;
+    vertical-align: middle;
+}
+
+.forecast-table th {
+    background-color: #24292e;
+    color: white;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-bottom: none;
+}
+
+.forecast-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.forecast-day {
+    font-weight: 600;
+    color: #24292e;
+}
+
+.forecast-icon {
+    width: 32px;
+    height: 32px;
+    vertical-align: middle;
+    margin-right: 0.5rem;
+}
+
+.forecast-conditions {
+    vertical-align: middle;
+}
+
+/* Attribution */
+.attribution {
+    text-align: center;
+    font-size: 0.95rem;
+}
+
+.attribution a {
+    color: #0366d6;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.attribution a:hover {
+    text-decoration: underline;
+}
+
+/* Source note */
+.source-note p {
+    color: #57606a;
+    font-size: 0.95rem;
+}
+
+.source-note a {
+    color: #0366d6;
+    text-decoration: none;
+}
+
+.source-note a:hover {
+    text-decoration: underline;
+}
+
+/* Pajarito page responsive tweaks */
+@media (max-width: 768px) {
+    .hero-main {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .hero-details {
+        grid-template-columns: 1fr;
+    }
+}

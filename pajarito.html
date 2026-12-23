@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Live weather, snowfall totals, and forecasts for Pajarito Mountain Ski Area">
+    <title>Pajarito Mountain — Weather &amp; Conditions</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">My Website</div>
+            <ul class="nav-links">
+                <li><a href="index.html">Home</a></li>
+                <li><a href="pajarito.html" class="active">Pajarito</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="resort-page">
+        <div id="status-banner" class="status-banner" hidden></div>
+
+        <section class="resort-hero" id="weather-hero" aria-live="polite">
+            <div class="hero-loading">
+                <h1>Pajarito Mountain Ski Area</h1>
+                <p>Loading current conditions&hellip;</p>
+            </div>
+        </section>
+
+        <section class="weather-section" id="snowfall-section" hidden>
+            <h2>Snowfall &amp; Base</h2>
+            <div class="snowfall-grid" id="snowfall-grid"></div>
+            <p class="section-meta" id="snowfall-updated"></p>
+        </section>
+
+        <section class="weather-section" id="hourly-section" hidden>
+            <h2>Next Few Hours</h2>
+            <div class="hourly-strip" id="hourly-strip"></div>
+        </section>
+
+        <section class="weather-section" id="forecast-section" hidden>
+            <h2>6-Day Forecast</h2>
+            <div class="forecast-table-wrap">
+                <table class="forecast-table" id="forecast-table">
+                    <thead>
+                        <tr>
+                            <th>Day</th>
+                            <th>Day Conditions</th>
+                            <th>Snow (Day)</th>
+                            <th>Temp Range</th>
+                            <th>Night Conditions</th>
+                            <th>Snow (Night)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="forecast-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="weather-section attribution" id="attribution-section" hidden>
+            <p id="attribution-text"></p>
+            <a id="attribution-link" href="#" target="_blank" rel="noopener"></a>
+        </section>
+
+        <section class="weather-section source-note">
+            <h2>About This Data</h2>
+            <p>
+                Conditions are pulled from the official
+                <a href="https://www.pajarito.ski/weather-conditions-webcams/" target="_blank" rel="noopener">Pajarito Mountain weather &amp; webcams page</a>
+                and refresh automatically every 5 minutes. If a direct request is blocked
+                by the browser, the page falls back to a public CORS proxy.
+            </p>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 My Website. All rights reserved.</p>
+    </footer>
+
+    <script src="pajarito.js"></script>
+</body>
+</html>

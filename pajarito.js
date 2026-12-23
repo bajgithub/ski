@@ -1,0 +1,301 @@
+// Pajarito Mountain weather tracking
+// Data source: the resort's own JSON feed, the same one their
+// weather page loads at https://www.pajarito.ski/weather-conditions-webcams/
+//
+// The feed does not send CORS headers, so browsers block a direct fetch
+// from a GitHub Pages site. We therefore try a chain of sources in order:
+//   1. Direct fetch (works if the resort ever enables CORS)
+//   2. allorigins.win CORS proxy
+//   3. r.jina.ai reader (returns the JSON wrapped in markdown text)
+// The last successful payload is cached in localStorage so the page can
+// still show something useful (and its age) when every source fails.
+
+const WEATHER_URL = 'https://www.pajarito.ski/wp-content/uploads/sites/8/m-json/weather.json';
+const JINA_PREFIX = 'https://r.jina.ai/';
+const CACHE_KEY = 'pajaritoWeatherCache';
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // resort's own cache interval
+
+async function fetchWithTimeout(url, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+        }
+        return await response.text();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// r.jina.ai wraps the payload in markdown like:
+//   "Title:\n\nURL Source: ...\n\nMarkdown Content:\n{...json...}"
+// so we extract the JSON object portion before parsing.
+function extractJsonFromMarkdown(text) {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start === -1 || end === -1 || end <= start) {
+        throw new Error('No JSON found in proxy response');
+    }
+    return text.slice(start, end + 1);
+}
+
+async function fetchWeather() {
+    const attempts = [
+        {
+            label: 'direct',
+            run: async () => JSON.parse(await fetchWithTimeout(WEATHER_URL))
+        },
+        {
+            label: 'allorigins proxy',
+            run: async () => {
+                const proxied = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(WEATHER_URL);
+                return JSON.parse(await fetchWithTimeout(proxied));
+            }
+        },
+        {
+            label: 'jina reader',
+            run: async () => {
+                const text = await fetchWithTimeout(JINA_PREFIX + WEATHER_URL, 30000);
+                return JSON.parse(extractJsonFromMarkdown(text));
+            }
+        }
+    ];
+
+    const errors = [];
+    for (const attempt of attempts) {
+        try {
+            const data = await attempt.run();
+            if (!data || typeof data.current_temperature !== 'number') {
+                throw new Error('Unexpected data shape');
+            }
+            return { data, source: attempt.label };
+        } catch (err) {
+            errors.push(attempt.label + ': ' + err.message);
+            console.warn('Pajarito weather fetch failed via ' + attempt.label, err);
+        }
+    }
+    throw new Error(errors.join(' | '));
+}
+
+function saveCache(data, source) {
+    try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({
+            fetchedAt: Date.now(),
+            source,
+            data
+        }));
+    } catch (e) {
+        // localStorage may be unavailable (private mode); ignore.
+    }
+}
+
+function loadCache() {
+    try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (!raw) return null;
+        const cached = JSON.parse(raw);
+        if (cached && cached.data) return cached;
+    } catch (e) {
+        // ignore corrupt cache
+    }
+    return null;
+}
+
+function formatAge(timestamp) {
+    const mins = Math.max(0, Math.round((Date.now() - timestamp) / 60000));
+    if (mins < 1) return 'just now';
+    if (mins === 1) return '1 minute ago';
+    if (mins < 60) return mins + ' minutes ago';
+    const hours = Math.floor(mins / 60);
+    if (hours === 1) return '1 hour ago';
+    if (hours < 24) return hours + ' hours ago';
+    const days = Math.floor(hours / 24);
+    return days + (days === 1 ? ' day ago' : ' days ago');
+}
+
+function showStatusBanner(message, kind) {
+    const banner = document.getElementById('status-banner');
+    banner.textContent = message;
+    banner.className = 'status-banner status-' + kind;
+    banner.hidden = false;
+}
+
+function hideStatusBanner() {
+    document.getElementById('status-banner').hidden = true;
+}
+
+function renderHero(data) {
+    const hero = document.getElementById('weather-hero');
+    hero.className = 'resort-hero';
+    hero.innerHTML = `
+        <div class="hero-main">
+            <div class="hero-title">
+                <h1>Pajarito Mountain Ski Area</h1>
+                <p class="hero-location">Los Alamos, New Mexico &middot; 10,300 ft summit</p>
+            </div>
+            <div class="hero-current">
+                <img class="hero-icon" src="${data.icon}" alt="${data.current_weather}" onerror="this.style.display='none'">
+                <div class="hero-temp">
+                    <span class="temp-value">${data.current_temperature}&deg;F</span>
+                    <span class="temp-conditions">${data.current_weather}</span>
+                </div>
+            </div>
+        </div>
+        <div class="hero-details">
+            <div class="hero-detail">
+                <span class="detail-label">High / Low</span>
+                <span class="detail-value">${data.max_temp}&deg; / ${data.min_temp}&deg;</span>
+            </div>
+            <div class="hero-detail">
+                <span class="detail-label">Wind</span>
+                <span class="detail-value">${data.wind}</span>
+            </div>
+            <div class="hero-detail">
+                <span class="detail-label">Report Updated</span>
+                <span class="detail-value">${data.date}</span>
+            </div>
+        </div>
+    `;
+}
+
+function renderSnowfall(data) {
+    const section = document.getElementById('snowfall-section');
+    const grid = document.getElementById('snowfall-grid');
+    const table = data.conditions_table && data.conditions_table.table;
+    if (!table || !table.length) {
+        section.hidden = true;
+        return;
+    }
+    grid.innerHTML = table.map(row => `
+        <div class="snowfall-card${row.use_in_main_header ? ' snowfall-card-primary' : ''}">
+            <span class="snowfall-value">${row.value || '&mdash;'}</span>
+            <span class="snowfall-label">${row.label}</span>
+        </div>
+    `).join('');
+    const updated = data.conditions_table.conditions_table_updated_at || data.conditions_table_updated;
+    document.getElementById('snowfall-updated').textContent =
+        updated ? 'Snowfall report updated: ' + updated : '';
+    section.hidden = false;
+}
+
+function renderHourly(data) {
+    const section = document.getElementById('hourly-section');
+    const strip = document.getElementById('hourly-strip');
+    if (!data.hourly || !data.hourly.length) {
+        section.hidden = true;
+        return;
+    }
+    strip.innerHTML = data.hourly.map(h => `
+        <div class="hourly-card">
+            <span class="hourly-time">${h.time}</span>
+            <span class="hourly-temp">${h.temp}&deg;</span>
+            <span class="hourly-details">${h.details}</span>
+        </div>
+    `).join('');
+    section.hidden = false;
+}
+
+function formatSnowfall(inches, minInches, maxInches) {
+    if (typeof inches !== 'number') return '&mdash;';
+    if (typeof minInches === 'number' && typeof maxInches === 'number' && minInches !== maxInches) {
+        return minInches + '&ndash;' + maxInches + '&quot;';
+    }
+    return inches + '&quot;';
+}
+
+function renderForecast(data) {
+    const section = document.getElementById('forecast-section');
+    const body = document.getElementById('forecast-body');
+    if (!data.forecast || !data.forecast.length) {
+        section.hidden = true;
+        return;
+    }
+    body.innerHTML = data.forecast.map(day => {
+        const dayIcon = day.day_conditions_icon_url
+            ? `<img class="forecast-icon" src="${day.day_conditions_icon_url}" alt="${day.day_forecast || ''}" onerror="this.style.display='none'">`
+            : '';
+        const nightIcon = day.night_conditions_icon_url
+            ? `<img class="forecast-icon" src="${day.night_conditions_icon_url}" alt="${day.night_forecast || ''}" onerror="this.style.display='none'">`
+            : '';
+        const tempRange = (day.temp_min != null && day.temp_max != null)
+            ? day.temp_max + '&deg; / ' + day.temp_min + '&deg;'
+            : '&mdash;';
+        return `
+            <tr>
+                <td class="forecast-day">${day.day}</td>
+                <td>${dayIcon}<span class="forecast-conditions">${day.day_forecast || '&mdash;'}</span></td>
+                <td>${formatSnowfall(day.day_precip_snow, day.day_precip_snow_min, day.day_precip_snow_max)}</td>
+                <td>${tempRange}</td>
+                <td>${nightIcon}<span class="forecast-conditions">${day.night_forecast || '&mdash;'}</span></td>
+                <td>${formatSnowfall(day.night_precip_snow, day.night_precip_snow_min, day.night_precip_snow_max)}</td>
+            </tr>
+        `;
+    }).join('');
+    section.hidden = false;
+}
+
+function renderAttribution(data) {
+    const section = document.getElementById('attribution-section');
+    const attr = data.attribution;
+    if (!attr) {
+        section.hidden = true;
+        return;
+    }
+    document.getElementById('attribution-text').textContent = attr.description || '';
+    const link = document.getElementById('attribution-link');
+    link.href = attr.link_url || '#';
+    link.textContent = attr.link_text || 'View Snow Report';
+    section.hidden = false;
+}
+
+function renderAll(data) {
+    renderHero(data);
+    renderSnowfall(data);
+    renderHourly(data);
+    renderForecast(data);
+    renderAttribution(data);
+}
+
+function renderCached(cached) {
+    renderAll(cached.data);
+    showStatusBanner(
+        'Showing cached data from ' + formatAge(cached.fetchedAt) +
+        ' — all live sources are currently unreachable.',
+        'warning'
+    );
+}
+
+async function loadWeather() {
+    try {
+        const { data, source } = await fetchWeather();
+        renderAll(data);
+        saveCache(data, source);
+        if (source === 'direct') {
+            hideStatusBanner();
+        } else {
+            showStatusBanner(
+                'Live data loaded via ' + source + ' (direct request blocked by browser CORS policy).',
+                'info'
+            );
+        }
+    } catch (err) {
+        console.error('Pajarito weather load failed:', err.message);
+        const cached = loadCache();
+        if (cached) {
+            renderCached(cached);
+        } else {
+            showStatusBanner(
+                'Could not load Pajarito weather data: ' + err.message +
+                '. Please try again later.',
+                'error'
+            );
+        }
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    loadWeather();
+    setInterval(loadWeather, REFRESH_INTERVAL_MS);
+});

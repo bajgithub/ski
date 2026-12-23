@@ -4,9 +4,9 @@
 //
 // The feed does not send CORS headers, so browsers block a direct fetch
 // from a GitHub Pages site. We therefore try a chain of sources in order:
-//   1. Direct fetch (works if the resort ever enables CORS)
+//   1. r.jina.ai reader (returns the JSON wrapped in markdown text)
 //   2. allorigins.win CORS proxy
-//   3. r.jina.ai reader (returns the JSON wrapped in markdown text)
+//   3. Direct fetch (works if the resort ever enables CORS)
 // The last successful payload is cached in localStorage so the page can
 // still show something useful (and its age) when every source fails.
 
@@ -42,10 +42,16 @@ function extractJsonFromMarkdown(text) {
 }
 
 async function fetchWeather() {
+    // Order matters: the resort server sends no CORS headers, so a direct
+    // browser fetch always fails — it is kept last in case that ever changes.
+    // jina reader is the reliable relay; allorigins is a raw-JSON backup.
     const attempts = [
         {
-            label: 'direct',
-            run: async () => JSON.parse(await fetchWithTimeout(WEATHER_URL))
+            label: 'jina reader',
+            run: async () => {
+                const text = await fetchWithTimeout(JINA_PREFIX + WEATHER_URL, 30000);
+                return JSON.parse(extractJsonFromMarkdown(text));
+            }
         },
         {
             label: 'allorigins proxy',
@@ -55,11 +61,8 @@ async function fetchWeather() {
             }
         },
         {
-            label: 'jina reader',
-            run: async () => {
-                const text = await fetchWithTimeout(JINA_PREFIX + WEATHER_URL, 30000);
-                return JSON.parse(extractJsonFromMarkdown(text));
-            }
+            label: 'direct',
+            run: async () => JSON.parse(await fetchWithTimeout(WEATHER_URL))
         }
     ];
 
@@ -276,7 +279,8 @@ async function loadWeather() {
             hideStatusBanner();
         } else {
             showStatusBanner(
-                'Live data loaded via ' + source + ' (direct request blocked by browser CORS policy).',
+                'Live snow report — loaded through a browser-friendly relay (' + source + '). ' +
+                'This is normal: the resort server does not allow direct browser requests.',
                 'info'
             );
         }

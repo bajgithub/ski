@@ -490,3 +490,82 @@ body.pajarito-page .status-warning {
     border-color: color-mix(in srgb, #E46E00 35%, white);
     color: #7a3c00;
 }
+
+/* ============================================================
+   Purgatory brand palette (scraped from the purgatory.ski theme)
+   red #CB1D40 · dark-blue #003246 · purg-teal #79C6C5 ·
+   mid-blue #215B73 · deep-teal #307370 · mist #ECF1F3 ·
+   border #E5ECEF · slate #646768
+   Scoped to body.purgatory-page so other pages keep their look.
+   ============================================================ */
+
+body.purgatory-page header,
+body.purgatory-page footer {
+    background-color: #CB1D40;
+}
+
+body.purgatory-page .nav-links a:hover,
+body.purgatory-page .nav-links a.active {
+    color: #79C6C5;
+}
+
+body.purgatory-page .resort-hero {
+    background: linear-gradient(135deg, #003246 0%, #79C6C5 100%);
+}
+
+body.purgatory-page .weather-section {
+    background-color: #ECF1F3;
+}
+
+body.purgatory-page .weather-section h2 {
+    color: #003246;
+}
+
+body.purgatory-page .section-meta,
+body.purgatory-page .snowfall-label,
+body.purgatory-page .hourly-time,
+body.purgatory-page .hourly-details,
+body.purgatory-page .source-note p {
+    color: #646768;
+}
+
+body.purgatory-page .snowfall-card,
+body.purgatory-page .hourly-card {
+    border-color: #E5ECEF;
+}
+
+body.purgatory-page .snowfall-card-primary {
+    border-color: #CB1D40;
+    box-shadow: 0 0 0 1px #CB1D40;
+}
+
+body.purgatory-page .snowfall-value,
+body.purgatory-page .hourly-temp,
+body.purgatory-page .forecast-day {
+    color: #003246;
+}
+
+body.purgatory-page .forecast-table {
+    border: 1px solid #E5ECEF;
+}
+
+body.purgatory-page .forecast-table th,
+body.purgatory-page .forecast-table td {
+    border-bottom-color: #E5ECEF;
+}
+
+body.purgatory-page .forecast-table th {
+    background-color: #003246;
+}
+
+body.purgatory-page .attribution a,
+body.purgatory-page .source-note a {
+    color: #CB1D40;
+}
+
+body.purgatory-page .status-warning {
+    background-color: #CB1D40;
+    background-color: color-mix(in srgb, #CB1D40 12%, white);
+    border-color: color-mix(in srgb, #CB1D40 35%, white);
+    color: #7d1128;
+}

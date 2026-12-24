@@ -418,11 +418,13 @@ footer {
    dark-blue #0042A5 · lime #7CB82F · mint #DEEDCB ·
    slate #98A5AE · chalk #F6F6F6
    Scoped to body.pajarito-page so index.html keeps its look.
+   Header/footer use pajarito sky-blue #00ADE6; the resort hero is a
+   pajarito-orange gradient; card borders use pajarito-lime #7CB82F.
    ============================================================ */
 
 body.pajarito-page header,
 body.pajarito-page footer {
-    background-color: #231F20;
+    background-color: #00ADE6;
 }
 
 body.pajarito-page .nav-links a:hover,
@@ -431,7 +433,7 @@ body.pajarito-page .nav-links a.active {
 }
 
 body.pajarito-page .resort-hero {
-    background: linear-gradient(135deg, #0042A5 0%, #00ADE6 100%);
+    background: linear-gradient(135deg, #A04D00 0%, #E46E00 100%);
 }
 
 body.pajarito-page .weather-section {
@@ -452,12 +454,12 @@ body.pajarito-page .source-note p {
 
 body.pajarito-page .snowfall-card,
 body.pajarito-page .hourly-card {
-    border-color: #E5ECEF;
+    border-color: #7CB82F;
 }
 
 body.pajarito-page .snowfall-card-primary {
-    border-color: #E46E00;
-    box-shadow: 0 0 0 1px #E46E00;
+    border-color: #7CB82F;
+    box-shadow: 0 0 0 1px #7CB82F;
 }
 
 body.pajarito-page .snowfall-value,

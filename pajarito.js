@@ -355,13 +355,19 @@ function renderCached(cached) {
 
 async function loadWeather() {
     // Fetch weather JSON and the resort page (for lifts/trails counts)
-    // in parallel; the lifts fetch is best-effort and may return null.
+    // in parallel. The weather sections render as soon as the JSON
+    // arrives; the (slower) lifts/trails page fetch is patched in when
+    // it settles, so a slow or failing proxy never delays the page.
     const liftsPromise = fetchLiftsTrails();
     try {
         const { data, source } = await fetchWeather();
-        const lifts = await liftsPromise;
-        renderAll(data, lifts);
-        saveCache(data, source, lifts);
+        renderHero(data);
+        renderSnowfall(data);
+        renderHourly(data);
+        renderForecast(data);
+        renderAttribution(data);
+        renderLiftsTrails(null, data);
+        saveCache(data, source, null);
         if (source === 'direct') {
             hideStatusBanner();
         } else {
@@ -371,6 +377,12 @@ async function loadWeather() {
                 'info'
             );
         }
+        // Patch the lifts/trails counts in as soon as they arrive.
+        liftsPromise.then(function (lifts) {
+            if (!lifts) return;
+            renderLiftsTrails(lifts, data);
+            saveCache(data, source, lifts);
+        });
     } catch (err) {
         console.error('Pajarito weather load failed:', err.message);
         const cached = loadCache();

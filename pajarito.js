@@ -11,19 +11,20 @@
 // still show something useful (and its age) when every source fails.
 
 const WEATHER_URL = 'https://www.pajarito.ski/wp-content/uploads/sites/8/m-json/weather.json';
-// Lifts & trails open counts live in the resort page HTML itself (donut
-// charts), not in weather.json — so we also fetch that page and parse it.
+// Lifts & trails open percentages live in the resort page HTML itself (the
+// donut charts' CSS keyframes), not in weather.json — so we also fetch that
+// page and parse it.
 const RESORT_PAGE_URL = 'https://www.pajarito.ski/weather-conditions-webcams/';
 const JINA_PREFIX = 'https://r.jina.ai/';
 const ALLORIGINS_PREFIX = 'https://api.allorigins.win/raw?url=';
 const CACHE_KEY = 'pajaritoWeatherCache';
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // resort's own cache interval
 
-async function fetchWithTimeout(url, timeoutMs = 15000) {
+async function fetchWithTimeout(url, timeoutMs = 15000, headers) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await fetch(url, { signal: controller.signal, headers });
         if (!response.ok) {
             throw new Error('HTTP ' + response.status);
         }
@@ -258,40 +259,40 @@ function renderAttribution(data) {
     section.hidden = false;
 }
 
-// The resort page renders open counts inside SVG donut charts, e.g.
-//   <tspan class="donut-percent ...">4</tspan> ... <tspan class="donut-data">of 53</tspan>
-//   ... <div class="...">Trails Open</div>
-// (trails donut first, then lifts donut). We locate each label and grab
-// the donut values immediately preceding it.
-function extractDonutCounts(html, label) {
-    const idx = html.indexOf('>' + label + '<');
-    if (idx === -1) return null;
-    const segment = html.slice(Math.max(0, idx - 3000), idx);
-    // Use the LAST donut before the label: the lifts donut window can
-    // also contain the trails donut, and match() would return the first.
-    const openMatches = [...segment.matchAll(/donut-percent[^>]*>\s*([\d.]+)\s*</g)];
-    const totalMatches = [...segment.matchAll(/donut-data[^>]*>\s*of\s*([\d,]+)\s*</g)];
-    const open = openMatches[openMatches.length - 1];
-    const total = totalMatches[totalMatches.length - 1];
-    if (!open || !total) return null;
-    return {
-        open: parseInt(open[1], 10),
-        total: parseInt(total[1].replace(/,/g, ''), 10)
+// The resort page animates its donut charts with CSS @keyframes rules that
+// encode the open percentage, e.g.
+//   @keyframes m-open-trails-donut-donut1 { ... 100% {stroke-dasharray: 8.01 92;} }
+//   @keyframes m-open-lift-donut-donut1  { ... 100% {stroke-dasharray: 33.01 67;} }
+// The value is round(open/total * 100) + 0.01, so we recover the rounded
+// open percentage. The jina reader (X-Return-Format: html) strips the SVG
+// <tspan> counts but keeps these <style> blocks, and the keyframes are also
+// present in the raw page HTML — so this parser works on every source.
+function parseDonutPercentages(html) {
+    const pct = (kind) => {
+        const m = html.match(new RegExp(
+            '@keyframes\\s+m-open-' + kind + '-donut[^{]*\\{[\\s\\S]*?100%\\s*\\{stroke-dasharray:\\s*([\\d.]+)'
+        ));
+        return m ? Math.round(parseFloat(m[1])) : null;
     };
-}
-
-function parseLiftsTrails(html) {
-    const trails = extractDonutCounts(html, 'Trails Open');
-    const lifts = extractDonutCounts(html, 'Lifts Open');
-    if (!trails && !lifts) return null;
+    const trails = pct('trails');
+    const lifts = pct('lift');
+    if (trails == null && lifts == null) return null;
     return { trails, lifts };
 }
 
-// Fetch the resort page HTML and parse the donut counts. The jina reader
-// strips the numbers out of the SVGs, so only proxies that return raw HTML
-// are useful here. Never throws — returns null when every source fails.
+// Fetch the resort page HTML and parse the donut percentages. The jina
+// reader with X-Return-Format: html returns the page in ~0.6s and is the
+// most reliable source, so it is tried first; allorigins and a direct fetch
+// are kept as fallbacks (the keyframes they return parse identically).
+// Never throws — returns null when every source fails.
 async function fetchLiftsTrails() {
     const attempts = [
+        {
+            label: 'jina reader (html)',
+            run: async () => fetchWithTimeout(
+                JINA_PREFIX + RESORT_PAGE_URL, 30000,
+                { 'X-Return-Format': 'html' })
+        },
         {
             label: 'allorigins proxy',
             run: async () => fetchWithTimeout(
@@ -305,9 +306,9 @@ async function fetchLiftsTrails() {
     for (const attempt of attempts) {
         try {
             const html = await attempt.run();
-            const counts = parseLiftsTrails(html);
-            if (counts) return counts;
-            throw new Error('No donut counts found in page');
+            const pct = parseDonutPercentages(html);
+            if (pct) return pct;
+            throw new Error('No donut percentages found in page');
         } catch (err) {
             console.warn('Pajarito lifts/trails fetch failed via ' + attempt.label, err);
         }
@@ -317,13 +318,16 @@ async function fetchLiftsTrails() {
 
 function renderLiftsTrails(lifts, data) {
     const section = document.getElementById('lifts-section');
-    if (!lifts || (!lifts.trails && !lifts.lifts)) {
+    // lifts is { trails: <percent>, lifts: <percent> }; a missing or legacy
+    // (non-numeric) value hides that card, and a fully empty lifts object
+    // hides the whole section.
+    if (!lifts || (typeof lifts.trails !== 'number' && typeof lifts.lifts !== 'number')) {
         section.hidden = true;
         return;
     }
-    const card = (label, counts) => counts
+    const card = (label, pct) => (typeof pct === 'number')
         ? `<div class="snowfall-card snowfall-card-primary">
-                <span class="snowfall-value">${counts.open} / ${counts.total}</span>
+                <span class="snowfall-value">${pct}%</span>
                 <span class="snowfall-label">${label}</span>
             </div>`
         : '';

@@ -419,7 +419,8 @@ footer {
    slate #98A5AE · chalk #F6F6F6
    Scoped to body.pajarito-page so index.html keeps its look.
    Header/footer use pajarito sky-blue #00ADE6; the resort hero is a
-   pajarito-orange gradient; card borders use pajarito-lime #7CB82F.
+   pajarito-orange gradient; the primary card's border/ring use
+   pajarito-lime #7CB82F (mirroring the purgatory-page card scheme).
    ============================================================ */
 
 body.pajarito-page header,
@@ -454,12 +455,12 @@ body.pajarito-page .source-note p {
 
 body.pajarito-page .snowfall-card,
 body.pajarito-page .hourly-card {
-    border-color: #7CB82F;
+    border-color: #E5ECEF;
 }
 
 body.pajarito-page .snowfall-card-primary {
     border-color: #7CB82F;
-    box-shadow: 0 0 0 1px #E5ECEF;
+    box-shadow: 0 0 0 1px #7CB82F;
 }
 
 body.pajarito-page .snowfall-value,

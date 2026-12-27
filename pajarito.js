@@ -3,30 +3,28 @@
 // weather page loads at https://www.pajarito.ski/weather-conditions-webcams/
 //
 // The feed does not send CORS headers, so browsers block a direct fetch
-// from a GitHub Pages site. We therefore race two CORS relays in parallel
-// and keep a direct fetch as a last resort:
+// from a GitHub Pages site. We therefore try a chain of sources in order:
 //   1. r.jina.ai reader (returns the JSON wrapped in markdown text)
 //   2. allorigins.win CORS proxy
 //   3. Direct fetch (works if the resort ever enables CORS)
-// The last successful payload is cached in localStorage and painted
-// immediately on load (stale-while-revalidate) while fresh data is
-// fetched in the background, so the page never shows an empty spinner
-// when a previous report exists.
+// The last successful payload is cached in localStorage so the page can
+// still show something useful (and its age) when every source fails.
 
 const WEATHER_URL = 'https://www.pajarito.ski/wp-content/uploads/sites/8/m-json/weather.json';
-// Lifts & trails open counts live in the resort page HTML itself (donut
-// charts), not in weather.json — so we also fetch that page and parse it.
+// Lifts & trails open percentages live in the resort page HTML itself (the
+// donut charts' CSS keyframes), not in weather.json — so we also fetch that
+// page and parse it.
 const RESORT_PAGE_URL = 'https://www.pajarito.ski/weather-conditions-webcams/';
 const JINA_PREFIX = 'https://r.jina.ai/';
 const ALLORIGINS_PREFIX = 'https://api.allorigins.win/raw?url=';
 const CACHE_KEY = 'pajaritoWeatherCache';
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // resort's own cache interval
 
-async function fetchWithTimeout(url, timeoutMs = 15000) {
+async function fetchWithTimeout(url, timeoutMs = 15000, headers) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await fetch(url, { signal: controller.signal, headers });
         if (!response.ok) {
             throw new Error('HTTP ' + response.status);
         }
@@ -49,55 +47,42 @@ function extractJsonFromMarkdown(text) {
 }
 
 async function fetchWeather() {
-    // The resort server sends no CORS headers, so a direct browser fetch
-    // always fails — it is kept last in case that ever changes. jina
-    // reader and allorigins race in parallel, so a slow relay never holds
-    // up the page when a faster one is available.
+    // Order matters: the resort server sends no CORS headers, so a direct
+    // browser fetch always fails — it is kept last in case that ever changes.
+    // jina reader is the reliable relay; allorigins is a raw-JSON backup.
+    const attempts = [
+        {
+            label: 'jina reader',
+            run: async () => {
+                const text = await fetchWithTimeout(JINA_PREFIX + WEATHER_URL, 30000);
+                return JSON.parse(extractJsonFromMarkdown(text));
+            }
+        },
+        {
+            label: 'allorigins proxy',
+            run: async () => {
+                const proxied = ALLORIGINS_PREFIX + encodeURIComponent(WEATHER_URL);
+                return JSON.parse(await fetchWithTimeout(proxied));
+            }
+        },
+        {
+            label: 'direct',
+            run: async () => JSON.parse(await fetchWithTimeout(WEATHER_URL))
+        }
+    ];
+
     const errors = [];
-
-    const validate = (result) => {
-        if (!result.data || typeof result.data.current_temperature !== 'number') {
-            throw new Error('Unexpected data shape');
+    for (const attempt of attempts) {
+        try {
+            const data = await attempt.run();
+            if (!data || typeof data.current_temperature !== 'number') {
+                throw new Error('Unexpected data shape');
+            }
+            return { data, source: attempt.label };
+        } catch (err) {
+            errors.push(attempt.label + ': ' + err.message);
+            console.warn('Pajarito weather fetch failed via ' + attempt.label, err);
         }
-        return result;
-    };
-
-    const jinaAttempt = (async () => {
-        const text = await fetchWithTimeout(JINA_PREFIX + WEATHER_URL, 15000);
-        return validate({
-            data: JSON.parse(extractJsonFromMarkdown(text)),
-            source: 'jina reader'
-        });
-    })();
-    const alloriginsAttempt = (async () => {
-        const proxied = ALLORIGINS_PREFIX + encodeURIComponent(WEATHER_URL);
-        return validate({
-            data: JSON.parse(await fetchWithTimeout(proxied)),
-            source: 'allorigins proxy'
-        });
-    })();
-
-    jinaAttempt.catch(err => {
-        errors.push('jina reader: ' + err.message);
-        console.warn('Pajarito weather fetch failed via jina reader', err);
-    });
-    alloriginsAttempt.catch(err => {
-        errors.push('allorigins proxy: ' + err.message);
-        console.warn('Pajarito weather fetch failed via allorigins proxy', err);
-    });
-
-    const winner = await Promise.any([jinaAttempt, alloriginsAttempt]).catch(() => null);
-    if (winner) return winner;
-
-    try {
-        const data = JSON.parse(await fetchWithTimeout(WEATHER_URL));
-        if (!data || typeof data.current_temperature !== 'number') {
-            throw new Error('Unexpected data shape');
-        }
-        return { data, source: 'direct' };
-    } catch (err) {
-        errors.push('direct: ' + err.message);
-        console.warn('Pajarito weather fetch failed via direct', err);
     }
     throw new Error(errors.join(' | '));
 }
@@ -274,40 +259,40 @@ function renderAttribution(data) {
     section.hidden = false;
 }
 
-// The resort page renders open counts inside SVG donut charts, e.g.
-//   <tspan class="donut-percent ...">4</tspan> ... <tspan class="donut-data">of 53</tspan>
-//   ... <div class="...">Trails Open</div>
-// (trails donut first, then lifts donut). We locate each label and grab
-// the donut values immediately preceding it.
-function extractDonutCounts(html, label) {
-    const idx = html.indexOf('>' + label + '<');
-    if (idx === -1) return null;
-    const segment = html.slice(Math.max(0, idx - 3000), idx);
-    // Use the LAST donut before the label: the lifts donut window can
-    // also contain the trails donut, and match() would return the first.
-    const openMatches = [...segment.matchAll(/donut-percent[^>]*>\s*([\d.]+)\s*</g)];
-    const totalMatches = [...segment.matchAll(/donut-data[^>]*>\s*of\s*([\d,]+)\s*</g)];
-    const open = openMatches[openMatches.length - 1];
-    const total = totalMatches[totalMatches.length - 1];
-    if (!open || !total) return null;
-    return {
-        open: parseInt(open[1], 10),
-        total: parseInt(total[1].replace(/,/g, ''), 10)
+// The resort page animates its donut charts with CSS @keyframes rules that
+// encode the open percentage, e.g.
+//   @keyframes m-open-trails-donut-donut1 { ... 100% {stroke-dasharray: 8.01 92;} }
+//   @keyframes m-open-lift-donut-donut1  { ... 100% {stroke-dasharray: 33.01 67;} }
+// The value is round(open/total * 100) + 0.01, so we recover the rounded
+// open percentage. The jina reader (X-Return-Format: html) strips the SVG
+// <tspan> counts but keeps these <style> blocks, and the keyframes are also
+// present in the raw page HTML — so this parser works on every source.
+function parseDonutPercentages(html) {
+    const pct = (kind) => {
+        const m = html.match(new RegExp(
+            '@keyframes\\s+m-open-' + kind + '-donut[^{]*\\{[\\s\\S]*?100%\\s*\\{stroke-dasharray:\\s*([\\d.]+)'
+        ));
+        return m ? Math.round(parseFloat(m[1])) : null;
     };
-}
-
-function parseLiftsTrails(html) {
-    const trails = extractDonutCounts(html, 'Trails Open');
-    const lifts = extractDonutCounts(html, 'Lifts Open');
-    if (!trails && !lifts) return null;
+    const trails = pct('trails');
+    const lifts = pct('lift');
+    if (trails == null && lifts == null) return null;
     return { trails, lifts };
 }
 
-// Fetch the resort page HTML and parse the donut counts. The jina reader
-// strips the numbers out of the SVGs, so only proxies that return raw HTML
-// are useful here. Never throws — returns null when every source fails.
+// Fetch the resort page HTML and parse the donut percentages. The jina
+// reader with X-Return-Format: html returns the page in ~0.6s and is the
+// most reliable source, so it is tried first; allorigins and a direct fetch
+// are kept as fallbacks (the keyframes they return parse identically).
+// Never throws — returns null when every source fails.
 async function fetchLiftsTrails() {
     const attempts = [
+        {
+            label: 'jina reader (html)',
+            run: async () => fetchWithTimeout(
+                JINA_PREFIX + RESORT_PAGE_URL, 30000,
+                { 'X-Return-Format': 'html' })
+        },
         {
             label: 'allorigins proxy',
             run: async () => fetchWithTimeout(
@@ -321,9 +306,9 @@ async function fetchLiftsTrails() {
     for (const attempt of attempts) {
         try {
             const html = await attempt.run();
-            const counts = parseLiftsTrails(html);
-            if (counts) return counts;
-            throw new Error('No donut counts found in page');
+            const pct = parseDonutPercentages(html);
+            if (pct) return pct;
+            throw new Error('No donut percentages found in page');
         } catch (err) {
             console.warn('Pajarito lifts/trails fetch failed via ' + attempt.label, err);
         }
@@ -333,13 +318,16 @@ async function fetchLiftsTrails() {
 
 function renderLiftsTrails(lifts, data) {
     const section = document.getElementById('lifts-section');
-    if (!lifts || (!lifts.trails && !lifts.lifts)) {
+    // lifts is { trails: <percent>, lifts: <percent> }; a missing or legacy
+    // (non-numeric) value hides that card, and a fully empty lifts object
+    // hides the whole section.
+    if (!lifts || (typeof lifts.trails !== 'number' && typeof lifts.lifts !== 'number')) {
         section.hidden = true;
         return;
     }
-    const card = (label, counts) => counts
+    const card = (label, pct) => (typeof pct === 'number')
         ? `<div class="snowfall-card snowfall-card-primary">
-                <span class="snowfall-value">${counts.open} / ${counts.total}</span>
+                <span class="snowfall-value">${pct}%</span>
                 <span class="snowfall-label">${label}</span>
             </div>`
         : '';
@@ -360,29 +348,30 @@ function renderAll(data, lifts) {
     renderAttribution(data);
 }
 
-function renderCached(cached, refreshing) {
+function renderCached(cached) {
     renderAll(cached.data, cached.lifts);
     showStatusBanner(
-        refreshing
-            ? 'Showing the last saved report from ' + formatAge(cached.fetchedAt) + ' — refreshing…'
-            : 'Showing cached data from ' + formatAge(cached.fetchedAt) +
-              ' — all live sources are currently unreachable.',
-        refreshing ? 'info' : 'warning'
+        'Showing cached data from ' + formatAge(cached.fetchedAt) +
+        ' — all live sources are currently unreachable.',
+        'warning'
     );
 }
 
 async function loadWeather() {
-    // Revalidate behind whatever is already on screen: on a cold start the
-    // cached report was painted by the DOMContentLoaded handler, so the
-    // user never stares at a spinner when we have something to show.
-    const cached = loadCache();
+    // Fetch weather JSON and the resort page (for lifts/trails counts)
+    // in parallel. The weather sections render as soon as the JSON
+    // arrives; the (slower) lifts/trails page fetch is patched in when
+    // it settles, so a slow or failing proxy never delays the page.
     const liftsPromise = fetchLiftsTrails();
     try {
         const { data, source } = await fetchWeather();
-        // Paint the weather immediately; lift counts are best-effort and
-        // land when their parse finishes (we reuse the cached counts in
-        // the meantime so the section never disappears).
-        renderAll(data, cached ? cached.lifts : null);
+        renderHero(data);
+        renderSnowfall(data);
+        renderHourly(data);
+        renderForecast(data);
+        renderAttribution(data);
+        renderLiftsTrails(null, data);
+        saveCache(data, source, null);
         if (source === 'direct') {
             hideStatusBanner();
         } else {
@@ -392,20 +381,17 @@ async function loadWeather() {
                 'info'
             );
         }
-        saveCache(data, source, cached ? cached.lifts : null);
-        try {
-            const lifts = await liftsPromise;
-            if (lifts) {
-                renderLiftsTrails(lifts, data);
-                saveCache(data, source, lifts);
-            }
-        } catch (err) {
-            console.warn('Pajarito lifts/trails parse failed:', err.message);
-        }
+        // Patch the lifts/trails counts in as soon as they arrive.
+        liftsPromise.then(function (lifts) {
+            if (!lifts) return;
+            renderLiftsTrails(lifts, data);
+            saveCache(data, source, lifts);
+        });
     } catch (err) {
         console.error('Pajarito weather load failed:', err.message);
+        const cached = loadCache();
         if (cached) {
-            renderCached(cached, false);
+            renderCached(cached);
         } else {
             showStatusBanner(
                 'Could not load Pajarito weather data: ' + err.message +
@@ -417,10 +403,6 @@ async function loadWeather() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-    // Stale-while-revalidate: paint the cached report instantly (if any),
-    // then refresh from the live sources in the background.
-    const cached = loadCache();
-    if (cached) renderCached(cached, true);
     loadWeather();
     setInterval(loadWeather, REFRESH_INTERVAL_MS);
 });

@@ -170,6 +170,29 @@ function renderHero(data) {
     `;
 }
 
+// The resort's feed does not guarantee the order of the snowfall rows, so
+// we sort them before rendering: time windows in ascending order
+// (24 Hr → 7 Day), then Season Total, then Base Depth last — the order
+// the Sipapu page displays. Array#sort is stable, so rows with an
+// unknown field type keep their relative order at the end.
+const SNOWFALL_FIELD_ORDER = {
+    '24 Hour': 0,
+    '48 Hour': 1,
+    '72 Hour': 2,
+    '5 Day': 3,
+    '1 Week': 4,
+    'Season Total': 5,
+    'Base': 6
+};
+
+function sortSnowfallRows(table) {
+    return table.slice().sort((a, b) => {
+        const rankA = SNOWFALL_FIELD_ORDER[a.field_type];
+        const rankB = SNOWFALL_FIELD_ORDER[b.field_type];
+        return (rankA != null ? rankA : 99) - (rankB != null ? rankB : 99);
+    });
+}
+
 function renderSnowfall(data) {
     const section = document.getElementById('snowfall-section');
     const grid = document.getElementById('snowfall-grid');
@@ -178,7 +201,7 @@ function renderSnowfall(data) {
         section.hidden = true;
         return;
     }
-    grid.innerHTML = table.map(row => `
+    grid.innerHTML = sortSnowfallRows(table).map(row => `
         <div class="snowfall-card${row.use_in_main_header ? ' snowfall-card-primary' : ''}">
             <span class="snowfall-value">${row.value || '&mdash;'}</span>
             <span class="snowfall-label">${row.label}</span>

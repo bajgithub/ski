@@ -653,3 +653,86 @@ body.sipapu-page .status-warning {
     border-color: color-mix(in srgb, #CA003D 35%, white);
     color: #7d0024;
 }
+
+/* ============================================================
+   Snowbowl brand palette (scraped from the snowbowl.ski theme)
+   snowbowl-blue #005EB8 · high-visibility-orange #f36b24 ·
+   powder-blue #00B5E2 · ponderosa-green #00996b ·
+   stone-grey #A4A9AD
+   Scoped to body.snowbowl-page so other pages keep their look.
+   Header/footer use snowbowl-blue #005EB8; the resort hero is a
+   snowbowl-blue → powder-blue gradient; the primary card's
+   border/ring use high-visibility-orange #f36b24 (mirroring the
+   purgatory-page card scheme).
+   ============================================================ */
+
+body.snowbowl-page header,
+body.snowbowl-page footer {
+    background-color: #005EB8;
+}
+
+body.snowbowl-page .nav-links a:hover,
+body.snowbowl-page .nav-links a.active {
+    color: #f36b24;
+}
+
+body.snowbowl-page .resort-hero {
+    background: linear-gradient(135deg, #005EB8 0%, #00B5E2 100%);
+}
+
+body.snowbowl-page .weather-section {
+    background-color: #ECF1F3;
+}
+
+body.snowbowl-page .weather-section h2 {
+    color: #005EB8;
+}
+
+body.snowbowl-page .section-meta,
+body.snowbowl-page .snowfall-label,
+body.snowbowl-page .hourly-time,
+body.snowbowl-page .hourly-details,
+body.snowbowl-page .source-note p {
+    color: #5c6a73;
+}
+
+body.snowbowl-page .snowfall-card,
+body.snowbowl-page .hourly-card {
+    border-color: #E5ECEF;
+}
+
+body.snowbowl-page .snowfall-card-primary {
+    border-color: #f36b24;
+    box-shadow: 0 0 0 1px #f36b24;
+}
+
+body.snowbowl-page .snowfall-value,
+body.snowbowl-page .hourly-temp,
+body.snowbowl-page .forecast-day {
+    color: #005EB8;
+}
+
+body.snowbowl-page .forecast-table {
+    border: 1px solid #E5ECEF;
+}
+
+body.snowbowl-page .forecast-table th,
+body.snowbowl-page .forecast-table td {
+    border-bottom-color: #E5ECEF;
+}
+
+body.snowbowl-page .forecast-table th {
+    background-color: #005EB8;
+}
+
+body.snowbowl-page .attribution a,
+body.snowbowl-page .source-note a {
+    color: #f36b24;
+}
+
+body.snowbowl-page .status-warning {
+    background-color: #f36b24;
+    background-color: color-mix(in srgb, #f36b24 12%, white);
+    border-color: color-mix(in srgb, #f36b24 35%, white);
+    color: #8a3a10;
+}

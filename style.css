@@ -572,3 +572,84 @@ body.purgatory-page .status-warning {
     border-color: color-mix(in srgb, #CB1D40 35%, white);
     color: #7d1128;
 }
+
+/* ============================================================
+   Sipapu brand palette (scraped from the sipapu.ski theme)
+   sipapu-red #CA003D · dark-blue #003C78 · steel-blue #31779C ·
+   mustard #D7AC11 · olive #648326
+   Scoped to body.sipapu-page so other pages keep their look.
+   Header/footer use sipapu-red #CA003D; the resort hero is a
+   dark-blue → steel-blue gradient; the primary card's border/ring
+   use sipapu-mustard #D7AC11 (mirroring the purgatory-page scheme).
+   ============================================================ */
+
+body.sipapu-page header,
+body.sipapu-page footer {
+    background-color: #CA003D;
+}
+
+body.sipapu-page .nav-links a:hover,
+body.sipapu-page .nav-links a.active {
+    color: #D7AC11;
+}
+
+body.sipapu-page .resort-hero {
+    background: linear-gradient(135deg, #003C78 0%, #31779C 100%);
+}
+
+body.sipapu-page .weather-section {
+    background-color: #EFF3F6;
+}
+
+body.sipapu-page .weather-section h2 {
+    color: #003C78;
+}
+
+body.sipapu-page .section-meta,
+body.sipapu-page .snowfall-label,
+body.sipapu-page .hourly-time,
+body.sipapu-page .hourly-details,
+body.sipapu-page .source-note p {
+    color: #5c6a73;
+}
+
+body.sipapu-page .snowfall-card,
+body.sipapu-page .hourly-card {
+    border-color: #E5ECEF;
+}
+
+body.sipapu-page .snowfall-card-primary {
+    border-color: #D7AC11;
+    box-shadow: 0 0 0 1px #D7AC11;
+}
+
+body.sipapu-page .snowfall-value,
+body.sipapu-page .hourly-temp,
+body.sipapu-page .forecast-day {
+    color: #003C78;
+}
+
+body.sipapu-page .forecast-table {
+    border: 1px solid #E5ECEF;
+}
+
+body.sipapu-page .forecast-table th,
+body.sipapu-page .forecast-table td {
+    border-bottom-color: #E5ECEF;
+}
+
+body.sipapu-page .forecast-table th {
+    background-color: #003C78;
+}
+
+body.sipapu-page .attribution a,
+body.sipapu-page .source-note a {
+    color: #CA003D;
+}
+
+body.sipapu-page .status-warning {
+    background-color: #CA003D;
+    background-color: color-mix(in srgb, #CA003D 12%, white);
+    border-color: color-mix(in srgb, #CA003D 35%, white);
+    color: #7d0024;
+}

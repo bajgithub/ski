@@ -10,9 +10,14 @@
 <body class="pajarito-page">
     <header>
         <nav>
-            <div class="logo">My Website</div>
-            <ul class="nav-links">
-                <li><a href="index.html">Home</a></li>
+            <a class="logo" href="index.html">gnar</a>
+            <button class="menu-toggle" id="menu-toggle" type="button"
+                    aria-label="Open menu" aria-expanded="false" aria-controls="site-menu">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <ul class="nav-links" id="site-menu">
                 <li><a href="pajarito.html" class="active">Pajarito</a></li>
                 <li><a href="purgatory.html">Purgatory</a></li>
                 <li><a href="sipapu.html">Sipapu</a></li>
@@ -20,6 +25,8 @@
             </ul>
         </nav>
     </header>
+
+    <div class="menu-backdrop" id="menu-backdrop"></div>
 
     <main class="resort-page">
         <div id="status-banner" class="status-banner" hidden></div>
@@ -84,9 +91,10 @@
     </main>
 
     <footer>
-        <p>&copy; 2026 My Website. All rights reserved.</p>
+        <p>&copy; 2026 gnar. All rights reserved.</p>
     </footer>
 
+    <script src="script.js"></script>
     <script src="pajarito.js"></script>
 </body>
 </html>
